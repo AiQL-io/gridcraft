@@ -1,0 +1,83 @@
+# The web editor AiQL Platform opens its spreadsheets in, from this fork. Started by hand with a tag to make; the release
+# stays a draft until a person publishes it.
+name: Platform release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to make, such as v0.20.0-aiql.1"
+        required: true
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+  # A smaller file to download
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 1
+  CARGO_PROFILE_RELEASE_LTO: fat
+  # The commit release.yml pins
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is this version's
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [[ "$TAG" =~ ^v${version//./\\.}-aiql\.[0-9]+$ ]] || { echo "::error::$TAG is not v$version-aiql.<number>"; exit 1; }
+          echo "V=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: step-security/dtolnay-rust-toolchain@v1.0.0
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - name: Fonts
+        run: |
+          git init -q ../craft-fonts
+          git -C ../craft-fonts fetch -q --depth 1 https://github.com/storytold/craft-fonts "$CRAFT_FONTS_REF"
+          git -C ../craft-fonts checkout -q FETCH_HEAD
+          echo "CRAFT_FONTS_DIR=$(cd ../craft-fonts && pwd)" >> "$GITHUB_ENV"
+      # wasm-bindgen and wasm-opt hold the whole program in memory
+      - name: Swap
+        run: |
+          sudo fallocate -l 24G /mnt/more-swap
+          sudo chmod 600 /mnt/more-swap
+          sudo mkswap /mnt/more-swap
+          sudo swapon /mnt/more-swap
+      - name: Web editor
+        run: |
+          curl -sSfL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin
+          packaging/web/package.sh
+          made="$(find . -name 'gridcraft-web-*.zip' -newer Cargo.toml | head -1)"
+          d="gridcraft-web-$V"
+          mkdir stage && unzip -q "$made" -d stage && mv stage/gridcraft-web-* "$d" && cp FORK.md "$d/"
+          find . -name 'gridcraft-web-*.zip' -delete
+          zip -qr9 "$d.zip" "$d"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web
+          if-no-files-found: error
+          path: gridcraft-web-*.zip
+
+  release:
+    needs: web
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Release, as a draft (publishing it is a person's call)
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name web
+          sha256sum gridcraft-*.zip > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "GridCraft $TAG for AiQL Platform" \
+            --notes "GridCraft's web editor with the changes FORK.md lists. AiQL Platform pins it by checksum." \
+            gridcraft-*.zip SHA256SUMS

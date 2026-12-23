@@ -39,6 +39,8 @@ pub struct Services {
     pub download: Option<Download>,
     /// Web: start an asynchronous file pick; the bytes arrive later in `inbox`.
     pub open_async: Option<Box<dyn Fn()>>,
+    /// The page around the app keeps the files (web `?files=host`): no file commands for the user (`app::host_files`).
+    pub host_files: bool,
     /// Files delivered asynchronously (name, bytes), opened on the next frame.
     pub inbox: Option<Inbox>,
     /// Web: hand PDF bytes to the browser's print flow directly (no download,

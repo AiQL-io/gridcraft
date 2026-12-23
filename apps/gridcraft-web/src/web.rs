@@ -62,7 +62,9 @@ pub fn start() {
                     let mut services = services(inbox.clone(), cc.egui_ctx.clone());
                     if let Some(bridge) = &app_bridge {
                         bridge.connect(&mut services, inbox.clone(), cc.egui_ctx.clone());
+                        services.host_files = query_param("files").as_deref() == Some("host");
                     }
+                    let host_files = services.host_files;
                     let mut app = SheetApp::new(session, services);
                     app.ui.system_theme = true;
                     // `?chrome=none|notitlebar|nofiletab`: a host that embeds the sheet in its own window and owns the files
@@ -75,6 +77,10 @@ pub fn start() {
                             "nofiletab" => app.chrome.file_tab = false,
                             _ => {}
                         }
+                    }
+                    // The title bar and the File tab are about the file, which the page keeps.
+                    if host_files {
+                        app.chrome = gridcraft_ui_egui::Chrome { title_bar: false, file_tab: false };
                     }
                     // Follow the browser's language, except a CJK one. CJK coverage comes from
                     // optional craft-fonts input, not a guaranteed web font set, so a CJK browser
@@ -101,7 +107,7 @@ pub fn start() {
                         bridge.post_ready();
                     }
                     crate::api::install(&mut app, cc.egui_ctx.clone());
-                    Ok(Box::new(WebShell { app, inbox, bridge: app_bridge, prefs }))
+                    Ok(Box::new(WebShell { app, inbox, bridge: app_bridge, prefs, host_files }))
                 }),
             )
             .await;
@@ -130,6 +136,8 @@ struct WebShell {
     inbox: Inbox,
     bridge: Option<crate::host::Bridge>,
     prefs: crate::prefs::PrefsSync,
+    /// `?files=host`: the page keeps the files, so a dropped one does not open.
+    host_files: bool,
 }
 
 fn local_storage() -> Option<web_sys::Storage> {
@@ -144,7 +152,10 @@ fn stored(key: &str) -> Option<String> {
 impl eframe::App for WebShell {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
-        for f in dropped {
+        if self.host_files && !dropped.is_empty() {
+            self.app.refuse_file();
+        }
+        for f in dropped.into_iter().filter(|_| !self.host_files) {
             let inbox = self.inbox.clone();
             let ctx = ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {

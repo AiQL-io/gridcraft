@@ -18,6 +18,7 @@ mod editing;
 pub(crate) use editing::{DRAFT_CODE_HIDDEN, DRAFT_SHEET_GONE};
 mod files;
 mod fonts;
+mod host_files;
 mod input;
 mod keys;
 mod prefs;
@@ -32,6 +33,7 @@ impl SheetApp {
             session,
             ui: UiState::default(),
             chrome: Chrome::default(),
+            page_call: false,
             views: HashMap::new(),
             editor: None,
             text_box_editor: None,
