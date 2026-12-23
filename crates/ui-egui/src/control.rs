@@ -524,7 +524,7 @@ pub fn poll(app: &mut SheetApp, ctx: &egui::Context) {
         if !req.take() {
             continue;
         }
-        let outcome = handle(app, ctx, &req.method, &req.params);
+        let outcome = app.as_page(|app| handle(app, ctx, &req.method, &req.params));
         match outcome {
             Outcome::Done(v) => {
                 let _ = req.reply.send(v);

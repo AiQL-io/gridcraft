@@ -455,7 +455,8 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
     }
     if confirm && let Some(cmd) = d.command {
         let params = build_params(&d);
-        match app.run(cmd, params) {
+        let result = if d.name == "openPassword" { app.run_opening(cmd, params) } else { app.run(cmd, params) };
+        match result {
             Ok(r) => {
                 open = false;
                 if d.name == "solver" {

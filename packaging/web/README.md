@@ -98,6 +98,18 @@ should guard leaving the page while changes are unsaved. `&author=` names the us
 notes and comments the app creates. Opening `?host=parent` outside an iframe gives the normal
 app with downloads.
 
+### Files managed by the page (`&files=host`)
+
+A page that keeps the files itself, where the user already opened this one, adds `&files=host` to the
+iframe's URL (it counts only in host mode). GridCraft then edits that one workbook:
+
+- New, open, close, Save As, exports, new windows and Get Data (it opens a file as a workbook of its own) are
+  refused, from the ribbon, the keys and the command palette alike, and are not shown. So are the title bar and
+  the File tab, as with `chrome=none`, and what is about the app: About, updates and Agent Control.
+- A file dropped on the window is refused with a message. Insert › Pictures stays.
+- Save and printing stay.
+- The page itself can still run any command through `window.gridcraft`, exports included.
+
 ### Embedding without an iframe (page host mode)
 
 A page that loads the GridCraft module into its own document — its own `<canvas
