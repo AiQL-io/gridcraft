@@ -31,7 +31,11 @@ pub(crate) fn canonical(
     // in this locale (`-1,5`) is a number. The apostrophe keeps the engine from reading such text
     // again in English syntax.
     if !body.starts_with('=') && !is_number && gridcraft_engine::core::parse::starts_formula(body) {
-        return Ok(canonical(&format!("={body}"), locale, wb, sheet, cell).unwrap_or_else(|_| format!("'{body}")));
+        let entry = canonical(&format!("={body}"), locale, wb, sheet, cell).ok();
+        let is_text = |entry: &String| {
+            formula::parse(entry.trim_start_matches('=')).is_ok_and(|expr| gridcraft_engine::cmd::edit::signed_entry_is_text(&expr, wb, sheet))
+        };
+        return Ok(entry.filter(|entry| !is_text(entry)).unwrap_or_else(|| format!("'{body}")));
     }
     if body.starts_with('=') {
         let known = |name: &str| wb.name(name, sheet).is_some() || wb.table(name).is_some();
@@ -198,6 +202,8 @@ mod tests {
         // An entry that doesn't read as a formula stays text; only `=` entries are refused.
         assert_eq!(entry("--").as_deref(), Some("'--"));
         assert_eq!(entry("+34 612 345 678").as_deref(), Some("'+34 612 345 678"));
+        assert_eq!(entry("- item").as_deref(), Some("'- item"));
+        assert_eq!(entry("-A1").as_deref(), Some("=-A1"));
         assert_eq!(entry("=--"), None);
     }
 }

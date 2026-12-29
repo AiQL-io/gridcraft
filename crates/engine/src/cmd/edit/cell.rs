@@ -16,6 +16,20 @@ pub(crate) fn is_formula_input(input: &str) -> bool {
     gridcraft_core::parse::starts_formula(input)
 }
 
+/// Whether a `+…`/`-…` entry that reads as a formula is prose instead: it uses a name that
+/// nothing in the workbook has (`- item`, `-- note`), so it could only show `#NAME?`. An entry
+/// with LET or LAMBDA, which name their own parameters, is a formula.
+pub fn signed_entry_is_text(expr: &gridcraft_formula::Expr, wb: &gridcraft_model::Workbook, sheet: usize) -> bool {
+    use gridcraft_formula::Expr;
+    let (mut unknown, mut binds) = (false, false);
+    expr.walk(&mut |e| match e {
+        Expr::Name(name) => unknown |= wb.name(name, sheet).is_none() && wb.table(name).is_none(),
+        Expr::Call(function, _) => binds |= matches!(function.as_str(), "LET" | "LAMBDA"),
+        _ => {}
+    });
+    unknown && !binds
+}
+
 /// What typing `input` into a cell produces (constant or formula, plus an automatic number
 /// format). Inherits the destination's cell, row or column style, including its number
 /// format, before parsing. Errors when the formula can't be parsed.
@@ -34,9 +48,11 @@ pub(crate) fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut gri
         return Err(EngineError::Other(PY_FORMULA.into()));
     }
     // As in Excel, a `+` or `-` entry is a formula when it reads as one (`+5+4` enters `=+5+4`)
-    // and text when it doesn't (`--`, `+49 170 1234567`); only `=` entries are refused.
+    // and text when it doesn't (`--`, `+49 170 1234567`); only `=` entries are refused. Unlike
+    // Excel, one that uses an unknown name is text too (`- item`), not `#NAME?`.
     if is_formula
         && !input.starts_with('=')
+        && parse_typed_formula(input).is_ok_and(|expr| !signed_entry_is_text(&expr, wb, sheet))
         && let Ok(cell) = input_to_cell(&format!("={input}"), sheet, at, wb)
     {
         return Ok(cell);
