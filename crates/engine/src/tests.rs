@@ -397,15 +397,26 @@ fn a_leading_plus_or_minus_starts_a_formula() {
         s.execute("cell.set", json!({"cell": "B2", "input": edit})).unwrap();
         assert_eq!(v(&s, "B2"), before, "{typed} stays text after an unchanged edit");
     }
-    // As observed in Excel for the web, an entry that doesn't read as a formula stays text, and
-    // one that does but names nothing known is #NAME?. Only `=` entries are refused.
+    // As observed in Excel for the web, an entry that doesn't read as a formula stays text. Only
+    // `=` entries are refused.
     for typed in ["--", "-----", "+5+", "+49 170 1234567", "+1:30"] {
         s.execute("cell.set", json!({"cell": "C1", "input": typed})).unwrap_or_else(|e| panic!("{typed}: {e}"));
         assert_eq!(v(&s, "C1"), Value::text(typed), "{typed}");
         assert_eq!(input(&s, "C1").as_deref(), Some(typed), "{typed}");
     }
-    s.execute("cell.set", json!({"cell": "C2", "input": "- item"})).unwrap();
+    // Unlike Excel, so does one that names nothing known: a list typed with dashes.
+    for typed in ["- item", "-item", "- buy milk", "+ item", "-- note", "- pros/cons", "- item(s)"] {
+        s.execute("cell.set", json!({"cell": "C2", "input": typed})).unwrap();
+        assert_eq!(v(&s, "C2"), Value::text(typed), "{typed}");
+    }
+    // With `=` it is a formula, as is a sign before a cell, a function, a defined name or LET.
+    s.execute("cell.set", json!({"cell": "C2", "input": "=-item"})).unwrap();
     assert_eq!(v(&s, "C2"), Value::Error(gridcraft_core::CellError::Name));
+    s.execute("formulas.defineName", json!({"name": "Total", "refersTo": "=$A$1"})).unwrap();
+    for (typed, value) in [("-A1", -9.0), ("- A1", -9.0), ("-SUM(1,2)", -3.0), ("-Total", -9.0), ("- total*2", -18.0), ("-LET(x,2,x)", -2.0)] {
+        s.execute("cell.set", json!({"cell": "C2", "input": typed})).unwrap();
+        assert_eq!(v(&s, "C2"), Value::Number(value), "{typed}");
+    }
     // Excel for the web keeps `+1:30` as text (above) but reads `-1:30` as a formula (rows 1 to 30).
     s.execute("cell.set", json!({"cell": "C40", "input": "-1:30"})).unwrap();
     assert_eq!(input(&s, "C40").as_deref(), Some("=-1:30"));
