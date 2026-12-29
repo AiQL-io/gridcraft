@@ -8,6 +8,8 @@ What is different:
 
 - **Files managed by the page** (`?files=host`, `packaging/web/README.md`): inside a page that keeps the files, the
   editor offers no file or help-page commands of its own.
+- **New charts in the theme's colours**: they start with chart style 2. With style 1, as in the original 0.20.0, they are
+  drawn in greys. The original has changed this too since ([#5066](https://github.com/storytold/gridcraft/pull/5066)).
 
 Only the web editor is released here, by `.github/workflows/platform-release.yml`. The command line program is the
 original's.
