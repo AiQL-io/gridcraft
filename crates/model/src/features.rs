@@ -782,6 +782,9 @@ fn regroup(k: ChartKind, first: ChartKind) -> ChartKind {
 }
 
 impl Chart {
+    /// The chart style of new charts, and of a file's charts that name none: the theme's colours. Style 1 is greys.
+    pub const DEFAULT_STYLE: u32 = 2;
+
     /// The kind series `i` is drawn as, and saved as (the one rule the renderer and every file
     /// format share).
     ///
